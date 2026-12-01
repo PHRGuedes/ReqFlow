@@ -14,11 +14,13 @@ import {
   AlertTriangle,
   Layers,
   Check,
+  Eye,
 } from "lucide-react";
 import { Topbar } from "@/components/layout/topbar";
 import { PriorityBadge, StatusBadge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Pagination } from "@/components/ui/pagination";
+import { RequirementViewModal } from "@/components/modules/requirements/requirement-view-modal";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useProject } from "@/components/layout/project-context";
 import { usePermissions } from "@/components/layout/permissions-context";
@@ -90,6 +92,9 @@ export default function UserStoriesPage() {
   // Delete confirmation
   const [storyToDelete, setStoryToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Modal de visualização somente leitura de requisito vinculado
+  const [viewingRequirement, setViewingRequirement] = useState(null);
 
   const loadData = useCallback(async () => {
     if (!activeProject?.id) return;
@@ -588,16 +593,25 @@ export default function UserStoriesPage() {
                       {linkedReqs.length > 0 ? (
                         <div className="flex gap-1.5 flex-wrap">
                           {linkedReqs.map((req) => (
-                            <span
+                            <button
+                              type="button"
                               key={req.id}
-                              title={req.title}
-                              className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[11px] border border-slate-200 dark:border-slate-700 font-mono flex items-center gap-1"
+                              onClick={() =>
+                                setViewingRequirement({
+                                  req,
+                                  siblings: linkedReqs,
+                                })
+                              }
+                              title={`Visualizar requisito ${req.code}: ${req.title}`}
+                              aria-label={`Visualizar detalhes do requisito ${req.code}`}
+                              className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 font-semibold text-[11px] border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700 font-mono inline-flex items-center gap-1.5 transition-colors cursor-pointer group/req"
                             >
                               <span>{req.code}</span>
                               {req.status === "approved" && (
                                 <Check className="w-3 h-3 text-emerald-500" />
                               )}
-                            </span>
+                              <Eye className="w-3 h-3 text-slate-400 group-hover/req:text-blue-500 transition-colors" />
+                            </button>
                           ))}
                         </div>
                       ) : (
@@ -887,6 +901,21 @@ export default function UserStoriesPage() {
           </div>
         </div>
       )}
+
+      {/* Modal de Visualização Somente Leitura de Requisito */}
+      <RequirementViewModal
+        isOpen={Boolean(viewingRequirement)}
+        onClose={() => setViewingRequirement(null)}
+        requirementId={viewingRequirement?.req?.id}
+        initialRequirement={viewingRequirement?.req || null}
+        siblingRequirements={viewingRequirement?.siblings || []}
+        onSelectSibling={(req) =>
+          setViewingRequirement((prev) => ({
+            req,
+            siblings: prev?.siblings || [],
+          }))
+        }
+      />
     </>
   );
 }

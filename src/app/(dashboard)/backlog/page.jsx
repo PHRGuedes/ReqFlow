@@ -23,10 +23,12 @@ import {
   Layers,
   Inbox,
   CheckCircle2,
+  Eye,
 } from "lucide-react";
 import { Topbar } from "@/components/layout/topbar";
 import { PriorityBadge } from "@/components/ui/badge";
 import { Skeleton, SkeletonKanban } from "@/components/ui/skeleton";
+import { UserStoryViewModal } from "@/components/modules/user-stories/user-story-view-modal";
 import { useProject } from "@/components/layout/project-context";
 import { usePermissions } from "@/components/layout/permissions-context";
 import { createClient } from "@/lib/supabase/client";
@@ -86,6 +88,7 @@ export function StoryCard({
   onMoveStatus,
   onUnlinkSprint,
   onAssignSprint,
+  onViewStory,
 }) {
   const [isDragging, setIsDragging] = useState(false);
   const [showSprintMenu, setShowSprintMenu] = useState(false);
@@ -114,7 +117,25 @@ export function StoryCard({
     >
       <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
         <span className="font-bold text-slate-800 dark:text-slate-200 font-mono">{story.code}</span>
-        <GripVertical className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-blue-500 transition-colors" />
+        <div className="flex items-center gap-1">
+          {onViewStory && (
+            <button
+              type="button"
+              draggable={false}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewStory(story);
+              }}
+              title="Visualizar detalhes completos da User Story"
+              aria-label={`Visualizar detalhes da User Story ${story.code}`}
+              className="p-1 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-md transition-colors cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <GripVertical className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-blue-500 transition-colors" />
+        </div>
       </div>
 
       <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100 mb-3 leading-snug">
@@ -237,6 +258,7 @@ export function KanbanColumn({
   sprints,
   onUnlinkSprint,
   onAssignSprint,
+  onViewStory,
 }) {
   const [isOver, setIsOver] = useState(false);
 
@@ -303,6 +325,7 @@ export function KanbanColumn({
             onMoveStatus={onMoveStatus}
             onUnlinkSprint={onUnlinkSprint}
             onAssignSprint={onAssignSprint}
+            onViewStory={onViewStory}
           />
         ))}
 
@@ -713,6 +736,7 @@ function SprintBlock({
   onDropStory,
   onUnlinkSprint,
   onAssignSprint,
+  onViewStory,
 }) {
   const sprintStories = useMemo(
     () => stories.filter((s) => s.sprint_id === sprint.id),
@@ -982,6 +1006,7 @@ function SprintBlock({
               onDropStory={onDropStory}
               onUnlinkSprint={onUnlinkSprint}
               onAssignSprint={onAssignSprint}
+              onViewStory={onViewStory}
             />
           );
         })}
@@ -1005,6 +1030,7 @@ export default function BacklogPage() {
   const [collapsedSprints, setCollapsedSprints] = useState({});
   const [showSprintModal, setShowSprintModal] = useState(false);
   const [showArchivedModal, setShowArchivedModal] = useState(false);
+  const [viewingStory, setViewingStory] = useState(null);
 
   const [deleteModalState, setDeleteModalState] = useState({
     isOpen: false,
@@ -1059,7 +1085,7 @@ export default function BacklogPage() {
         // 2. Buscar histórias de usuário vinculadas ao projeto
         const { data: dbStories } = await supabase
           .from("user_stories")
-          .select("id, project_id, code, title, status, priority, sprint_id, created_at, requirement_user_stories(count)")
+          .select("id, project_id, code, title, as_a, i_want, so_that, status, priority, sprint_id, created_at, requirement_user_stories(count)")
           .eq("project_id", activeProject.id);
 
         if (dbStories && dbStories.length > 0) {
@@ -1327,6 +1353,16 @@ export default function BacklogPage() {
         onDeleteRequest={handleDeleteRequest}
       />
 
+      {/* Modal de Visualização Somente Leitura da User Story */}
+      <UserStoryViewModal
+        isOpen={Boolean(viewingStory)}
+        onClose={() => setViewingStory(null)}
+        story={viewingStory}
+        sprintName={
+          sprints.find((s) => s.id === viewingStory?.sprint_id)?.name || null
+        }
+      />
+
       {/* Modal de Confirmação para Excluir Sprint */}
       {deleteModalState.isOpen && (
         <DeleteSprintModal
@@ -1531,6 +1567,7 @@ export default function BacklogPage() {
                       onMoveStatus={handleMoveStatus}
                       onUnlinkSprint={handleUnlinkSprint}
                       onAssignSprint={handleAssignSprint}
+                      onViewStory={setViewingStory}
                     />
                   ))}
                 </div>
@@ -1569,6 +1606,7 @@ export default function BacklogPage() {
               onDropStory={handleDropStory}
               onUnlinkSprint={handleUnlinkSprint}
               onAssignSprint={handleAssignSprint}
+              onViewStory={setViewingStory}
             />
           ))}
 
