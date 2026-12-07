@@ -1,7 +1,16 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { Download, Check, Network, CheckCircle2, Loader2 } from "lucide-react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import {
+  Download,
+  Check,
+  Network,
+  CheckCircle2,
+  Loader2,
+  Move,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { Topbar } from "@/components/layout/topbar";
 import { SkeletonTable } from "@/components/ui/skeleton";
 import { useProject } from "@/components/layout/project-context";
@@ -24,6 +33,70 @@ export default function TraceabilityPage() {
   const [links, setLinks] = useState({});
   const [savingCellKey, setSavingCellKey] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState("");
+
+  // Navegação dinâmica (arraste com botão direito / botão do meio + scroll suave)
+  const matrixScrollRef = useRef(null);
+  const panStateRef = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    startScrollLeft: 0,
+    startScrollTop: 0,
+  });
+  const [isPanning, setIsPanning] = useState(false);
+
+  const handleMatrixMouseDown = useCallback((e) => {
+    // Ativa o arraste dinâmico ao segurar o botão direito (2) ou botão do meio (1)
+    if (e.button !== 2 && e.button !== 1) return;
+    const container = matrixScrollRef.current;
+    if (!container) return;
+
+    e.preventDefault();
+    panStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      startScrollLeft: container.scrollLeft,
+      startScrollTop: container.scrollTop,
+    };
+    setIsPanning(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isPanning) return;
+
+    const handleWindowMouseMove = (e) => {
+      if (!panStateRef.current.active) return;
+      const container = matrixScrollRef.current;
+      if (!container) return;
+
+      const dx = e.clientX - panStateRef.current.startX;
+      const dy = e.clientY - panStateRef.current.startY;
+      container.scrollLeft = panStateRef.current.startScrollLeft - dx;
+      container.scrollTop = panStateRef.current.startScrollTop - dy;
+    };
+
+    const stopPanning = () => {
+      panStateRef.current.active = false;
+      setIsPanning(false);
+    };
+
+    window.addEventListener("mousemove", handleWindowMouseMove);
+    window.addEventListener("mouseup", stopPanning);
+    window.addEventListener("blur", stopPanning);
+
+    return () => {
+      window.removeEventListener("mousemove", handleWindowMouseMove);
+      window.removeEventListener("mouseup", stopPanning);
+      window.removeEventListener("blur", stopPanning);
+    };
+  }, [isPanning]);
+
+  const scrollMatrixHorizontally = useCallback((delta) => {
+    const container = matrixScrollRef.current;
+    if (!container) return;
+    container.scrollBy({ left: delta, behavior: "smooth" });
+  }, []);
 
   const loadMatrixData = useCallback(async () => {
     if (!activeProject?.id) {
@@ -270,13 +343,51 @@ export default function TraceabilityPage() {
               </p>
             </div>
 
-            <button
-              onClick={handleExportCSV}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
-            >
-              <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Exportar CSV</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+              {requirements.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border transition-colors ${
+                      isPanning
+                        ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-700"
+                        : "bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800"
+                    }`}
+                  >
+                    <Move className="w-3.5 h-3.5 shrink-0" />
+                    <span>Botão direito + arraste para mover</span>
+                  </span>
+
+                  <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => scrollMatrixHorizontally(-360)}
+                      title="Rolar matriz para a esquerda"
+                      aria-label="Rolar matriz para a esquerda"
+                      className="p-1.5 text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollMatrixHorizontally(360)}
+                      title="Rolar matriz para a direita"
+                      aria-label="Rolar matriz para a direita"
+                      className="p-1.5 text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                onClick={handleExportCSV}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Exportar CSV</span>
+              </button>
+            </div>
           </div>
 
           {/* Grid da Matriz */}
@@ -293,31 +404,38 @@ export default function TraceabilityPage() {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-center border-collapse">
+            <div
+              ref={matrixScrollRef}
+              onMouseDown={handleMatrixMouseDown}
+              onContextMenu={(e) => e.preventDefault()}
+              className={`overflow-auto max-h-[calc(100vh-290px)] min-h-[360px] relative transition-shadow ${
+                isPanning ? "cursor-grabbing select-none ring-2 ring-inset ring-blue-500/40" : ""
+              }`}
+            >
+              <table className="w-full text-center border-separate border-spacing-0">
                 <thead>
                   {/* Super Header */}
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-bold text-blue-600 dark:text-blue-400 bg-slate-50 dark:bg-slate-900/90">
-                    <th className="py-3 px-4 text-left border-r border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[11px] uppercase tracking-wider">
+                  <tr className="h-10 text-xs font-bold text-blue-600 dark:text-blue-400">
+                    <th className="sticky top-0 left-0 z-30 h-10 px-4 text-left border-b border-r border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-[11px] uppercase tracking-wider bg-slate-50 dark:bg-slate-900">
                       REQUISITO
                     </th>
                     <th
                       colSpan={userStories.length || 1}
-                      className="py-3 px-4 border-r border-slate-200 dark:border-slate-800 text-blue-700 dark:text-blue-400 bg-blue-50/40 dark:bg-blue-950/40"
+                      className="sticky top-0 z-20 h-10 px-4 border-b border-r border-slate-200 dark:border-slate-800 text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-[#0d1c38]"
                     >
                       User Stories {userStories.length > 0 && `(${userStories.length})`}
                     </th>
                     <th
                       colSpan={stakeholders.length || 1}
-                      className="py-3 px-4 text-slate-700 dark:text-slate-300"
+                      className="sticky top-0 z-20 h-10 px-4 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-900"
                     >
                       Stakeholders do Projeto {stakeholders.length > 0 && `(${stakeholders.length})`}
                     </th>
                   </tr>
 
                   {/* Sub Headers */}
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-[#0f172a]">
-                    <th className="py-2.5 px-4 text-left border-r border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                  <tr className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    <th className="sticky top-10 left-0 z-30 py-2.5 px-4 text-left border-b border-r border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-400 dark:text-slate-500 bg-white dark:bg-[#0f172a]">
                       ID / Título
                     </th>
                     {userStories.length > 0 ? (
@@ -325,13 +443,13 @@ export default function TraceabilityPage() {
                         <th
                           key={us.id}
                           title={us.title}
-                          className="py-2.5 px-4 font-semibold text-slate-700 dark:text-slate-300 min-w-[70px] border-r border-slate-100 dark:border-slate-800 font-mono"
+                          className="sticky top-10 z-20 py-2.5 px-4 font-semibold text-slate-700 dark:text-slate-300 min-w-[70px] border-b border-r border-slate-200/80 dark:border-slate-800 font-mono bg-white dark:bg-[#0f172a]"
                         >
                           {us.code}
                         </th>
                       ))
                     ) : (
-                      <th className="py-2.5 px-4 font-normal text-slate-400 dark:text-slate-500 text-[11px] italic min-w-[100px] border-r border-slate-100 dark:border-slate-800">
+                      <th className="sticky top-10 z-20 py-2.5 px-4 font-normal text-slate-400 dark:text-slate-500 text-[11px] italic min-w-[100px] border-b border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a]">
                         Nenhuma User Story
                       </th>
                     )}
@@ -341,29 +459,29 @@ export default function TraceabilityPage() {
                         <th
                           key={stk.id}
                           title={stk.fullName}
-                          className="py-2.5 px-4 font-semibold text-slate-700 dark:text-slate-300 min-w-[80px] border-r border-slate-100 dark:border-slate-800 last:border-r-0"
+                          className="sticky top-10 z-20 py-2.5 px-4 font-semibold text-slate-700 dark:text-slate-300 min-w-[80px] border-b border-r border-slate-200/80 dark:border-slate-800 last:border-r-0 bg-white dark:bg-[#0f172a]"
                         >
                           {stk.name}
                         </th>
                       ))
                     ) : (
-                      <th className="py-2.5 px-4 font-normal text-slate-400 dark:text-slate-500 text-[11px] italic min-w-[120px]">
+                      <th className="sticky top-10 z-20 py-2.5 px-4 font-normal text-slate-400 dark:text-slate-500 text-[11px] italic min-w-[120px] border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a]">
                         Nenhum stakeholder vinculado
                       </th>
                     )}
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800 text-xs">
+                <tbody className="text-xs">
                   {requirements.map((req) => (
                     <tr
                       key={req.id}
                       className="hover:bg-blue-50/30 dark:hover:bg-slate-800/40 transition-colors"
                     >
-                      {/* Requisito ID */}
+                      {/* Requisito ID (Coluna Fixa à Esquerda) */}
                       <td
                         title={req.title}
-                        className="py-3 px-4 text-left border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] whitespace-nowrap"
+                        className="sticky left-0 z-10 py-3 px-4 text-left border-b border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] whitespace-nowrap shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.4)]"
                       >
                         <div className="font-bold text-blue-600 dark:text-blue-400 font-mono text-xs">
                           {req.code}
@@ -386,8 +504,12 @@ export default function TraceabilityPage() {
                               key={us.id}
                               onClick={() => toggleLink(req.id, us.id, "story")}
                               title={`${req.code} ↔ ${us.code} (${us.title || ""})`}
-                              className={`py-3 px-4 transition-colors border-r border-slate-100 dark:border-slate-800 ${
-                                canEditTraceability ? "cursor-pointer" : "cursor-not-allowed opacity-75"
+                              className={`py-3 px-4 transition-colors border-b border-r border-slate-100 dark:border-slate-800 ${
+                                isPanning
+                                  ? "cursor-grabbing"
+                                  : canEditTraceability
+                                  ? "cursor-pointer"
+                                  : "cursor-not-allowed opacity-75"
                               } ${
                                 isLinked
                                   ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
@@ -405,7 +527,7 @@ export default function TraceabilityPage() {
                           );
                         })
                       ) : (
-                        <td className="py-3 px-4 text-slate-400 dark:text-slate-600 text-xs border-r border-slate-100 dark:border-slate-800">
+                        <td className="py-3 px-4 text-slate-400 dark:text-slate-600 text-xs border-b border-r border-slate-100 dark:border-slate-800">
                           -
                         </td>
                       )}
@@ -421,8 +543,12 @@ export default function TraceabilityPage() {
                               key={stk.id}
                               onClick={() => toggleLink(req.id, stk.id, "stakeholder")}
                               title={`${req.code} ↔ ${stk.fullName}`}
-                              className={`py-3 px-4 transition-colors border-r border-slate-100 dark:border-slate-800 last:border-r-0 ${
-                                canEditTraceability ? "cursor-pointer" : "cursor-not-allowed opacity-75"
+                              className={`py-3 px-4 transition-colors border-b border-r border-slate-100 dark:border-slate-800 last:border-r-0 ${
+                                isPanning
+                                  ? "cursor-grabbing"
+                                  : canEditTraceability
+                                  ? "cursor-pointer"
+                                  : "cursor-not-allowed opacity-75"
                               } ${
                                 isLinked
                                   ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
@@ -440,29 +566,29 @@ export default function TraceabilityPage() {
                           );
                         })
                       ) : (
-                        <td className="py-3 px-4 text-slate-400 dark:text-slate-600 text-xs">
+                        <td className="py-3 px-4 text-slate-400 dark:text-slate-600 text-xs border-b border-slate-100 dark:border-slate-800">
                           -
                         </td>
                       )}
                     </tr>
                   ))}
 
-                  {/* Linha de Cobertura */}
-                  <tr className="bg-slate-100/80 dark:bg-[#131c31] font-bold border-t-2 border-slate-300 dark:border-slate-700 text-xs">
-                    <td className="py-3.5 px-4 text-left font-bold text-slate-700 dark:text-slate-300 uppercase text-[11px] tracking-wider border-r border-slate-200 dark:border-slate-800">
+                  {/* Linha de Cobertura (Fixa no Rodapé da Matriz) */}
+                  <tr className="font-bold text-xs">
+                    <td className="sticky bottom-0 left-0 z-20 py-3.5 px-4 text-left font-bold text-slate-700 dark:text-slate-300 uppercase text-[11px] tracking-wider border-t-2 border-r border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-[#131c31]">
                       COBERTURA
                     </td>
                     {userStories.length > 0 ? (
                       userStories.map((us) => (
                         <td
                           key={us.id}
-                          className="py-3.5 px-4 text-amber-600 dark:text-amber-400 font-bold border-r border-slate-200 dark:border-slate-800"
+                          className="sticky bottom-0 z-10 py-3.5 px-4 text-amber-600 dark:text-amber-400 font-bold border-t-2 border-r border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-[#131c31]"
                         >
                           {getCoverage(us.id)}
                         </td>
                       ))
                     ) : (
-                      <td className="py-3.5 px-4 text-slate-400 dark:text-slate-600 text-xs border-r border-slate-200 dark:border-slate-800">
+                      <td className="sticky bottom-0 z-10 py-3.5 px-4 text-slate-400 dark:text-slate-600 text-xs border-t-2 border-r border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-[#131c31]">
                         -
                       </td>
                     )}
@@ -471,13 +597,13 @@ export default function TraceabilityPage() {
                       stakeholders.map((stk) => (
                         <td
                           key={stk.id}
-                          className="py-3.5 px-4 text-emerald-600 dark:text-emerald-400 font-bold border-r border-slate-200 dark:border-slate-800 last:border-r-0"
+                          className="sticky bottom-0 z-10 py-3.5 px-4 text-emerald-600 dark:text-emerald-400 font-bold border-t-2 border-r border-slate-300 dark:border-slate-700 last:border-r-0 bg-slate-100 dark:bg-[#131c31]"
                         >
                           {getCoverage(stk.id)}
                         </td>
                       ))
                     ) : (
-                      <td className="py-3.5 px-4 text-slate-400 dark:text-slate-600 text-xs">
+                      <td className="sticky bottom-0 z-10 py-3.5 px-4 text-slate-400 dark:text-slate-600 text-xs border-t-2 border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-[#131c31]">
                         -
                       </td>
                     )}
@@ -489,19 +615,28 @@ export default function TraceabilityPage() {
         </div>
 
         {/* Legenda Card */}
-        <div className="bg-white dark:bg-[#0f172a] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-6 text-xs text-slate-600 dark:text-slate-400 transition-colors">
+        <div className="bg-white dark:bg-[#0f172a] rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600 dark:text-slate-400 transition-colors">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center">
               <Check className="w-3.5 h-3.5 stroke-[2.5]" />
             </div>
             <span className="font-medium text-slate-700 dark:text-slate-300">
-              Vínculo existente (Clique para alterar e salvar no banco)
+              Vínculo existente (Clique esquerdo para alterar)
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded bg-rose-50/50 dark:bg-slate-900 border border-rose-200 dark:border-slate-700" />
             <span className="font-medium text-slate-700 dark:text-slate-300">Sem vínculo</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 flex items-center justify-center">
+              <Move className="w-3 h-3" />
+            </div>
+            <span className="font-medium text-slate-700 dark:text-slate-300">
+              Segure o botão direito do mouse e arraste para navegar livremente pela matriz
+            </span>
           </div>
         </div>
       </div>
