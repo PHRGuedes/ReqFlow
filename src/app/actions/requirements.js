@@ -392,7 +392,33 @@ export async function updateRequirementAction(id, payload) {
     };
 
     if (scope === "project") {
-      if (status !== undefined) updateData.status = status;
+      if (status !== undefined) {
+        const { data: existingReq } = await supabase
+          .from("requirements")
+          .select("status")
+          .eq("id", id)
+          .maybeSingle();
+
+        const currentStatus =
+          existingReq?.status === "cancelled" ? "not_approved" : existingReq?.status;
+
+        if (currentStatus === "not_approved" && status === "approved") {
+          return {
+            success: false,
+            error:
+              "Não é possível aprovar diretamente um requisito Não Aprovado. Altere para Em Análise (Reavaliar) primeiro.",
+          };
+        }
+        if (currentStatus === "approved" && status === "not_approved") {
+          return {
+            success: false,
+            error:
+              "Não é possível reprovar diretamente um requisito Aprovado. Altere para Em Análise (Reavaliar) primeiro.",
+          };
+        }
+
+        updateData.status = status;
+      }
       if (responsibleId !== undefined) updateData.responsible_id = responsibleId || null;
       if (rejectionReason !== undefined) {
         updateData.rejection_reason = rejectionReason?.trim() || null;
@@ -880,6 +906,26 @@ export async function updateRequirementStatusAction({ id, status, projectId, rej
         currentReq = req;
       }
     } catch {}
+
+    // Validar transição de status: Não Aprovado ↔ Aprovado exige passar por Em Análise (Reavaliar)
+    const currentStatus =
+      currentReq?.status === "cancelled" ? "not_approved" : currentReq?.status;
+
+    if (currentStatus === "not_approved" && status === "approved") {
+      return {
+        success: false,
+        error:
+          "Não é possível aprovar diretamente um requisito Não Aprovado. Envie para Reavaliar primeiro.",
+      };
+    }
+
+    if (currentStatus === "approved" && status === "not_approved") {
+      return {
+        success: false,
+        error:
+          "Não é possível reprovar diretamente um requisito Aprovado. Envie para Reavaliar primeiro.",
+      };
+    }
 
     // 2. Atualizar status e motivo no banco
     const updatePayload = {

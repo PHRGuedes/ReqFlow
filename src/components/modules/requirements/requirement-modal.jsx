@@ -715,11 +715,20 @@ export function RequirementModal({
                     onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                   >
-                    {Object.entries(REQUIREMENT_STATUS_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
+                    {Object.entries(REQUIREMENT_STATUS_LABELS).map(([k, v]) => {
+                      const persistedStatus = requirement?.id
+                        ? normalizeRequirementStatus(requirement.status)
+                        : null;
+                      const isBlockedTransition =
+                        (persistedStatus === "not_approved" && k === "approved") ||
+                        (persistedStatus === "approved" && k === "not_approved");
+
+                      return (
+                        <option key={k} value={k} disabled={isBlockedTransition}>
+                          {isBlockedTransition ? `${v} (reavalie primeiro)` : v}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}

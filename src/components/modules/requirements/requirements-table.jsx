@@ -262,8 +262,8 @@ export function RequirementsTable({
                             </div>
                           )}
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            {/* Botão Aprovar Requisito */}
-                            {req.status !== "approved" && (
+                            {/* Botão Aprovar Requisito (Apenas visível se estiver Em Análise) */}
+                            {(req.status === "under_review" || !req.status) && (
                               <button
                                 type="button"
                                 onClick={() => handleStatusClick(req, "approved")}
