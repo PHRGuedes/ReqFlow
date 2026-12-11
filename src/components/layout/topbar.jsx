@@ -410,7 +410,9 @@ export function Topbar({ title = "Dashboard" }) {
                   {notifications.map((invite) => {
                     const isActing = actionNotificationId === invite.id;
                     const roleLabelInvited =
-                      ROLE_LABELS[invite.role_in_project] || invite.role_in_project;
+                      invite.role_label ||
+                      ROLE_LABELS[invite.role_in_project] ||
+                      invite.role_in_project;
                     return (
                       <div
                         key={invite.id}

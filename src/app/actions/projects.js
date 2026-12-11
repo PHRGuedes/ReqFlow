@@ -545,11 +545,38 @@ const VALID_PROJECT_ROLES = [
 const PROJECT_ROLE_LABELS = {
   admin: "Administrador",
   requirements_analyst: "Analista de Requisitos",
+  requirements_engineer: "Engenheiro de Requisitos",
   product_owner: "Product Owner",
   scrum_master: "Scrum Master",
   developer: "Desenvolvedor",
   project_manager: "Gerente de Projeto",
+  stakeholder: "Stakeholder / Avaliador",
+  viewer: "Visualizador",
 };
+
+/**
+ * Resolve o nome legível de uma função do projeto (sistema ou personalizada na tabela project_roles).
+ */
+async function resolveProjectRoleLabel(client, projectId, roleSlug) {
+  if (!roleSlug) return "Membro";
+  if (PROJECT_ROLE_LABELS[roleSlug]) return PROJECT_ROLE_LABELS[roleSlug];
+
+  if (projectId && client) {
+    try {
+      const { data: roleRow } = await client
+        .from("project_roles")
+        .select("name")
+        .eq("project_id", projectId)
+        .eq("slug", roleSlug)
+        .maybeSingle();
+
+      if (roleRow?.name) return roleRow.name;
+    } catch {}
+  }
+
+  const cleaned = roleSlug.replace(/_[0-9]+$/, "").replace(/_/g, " ").trim();
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : roleSlug;
+}
 
 /**
  * Helper interno: Verifica se o usuário autenticado é Administrador ou Criador do projeto.
@@ -722,13 +749,14 @@ export async function inviteProjectMemberAction({ projectId, email, roleInProjec
 
     // Auditoria
     try {
+      const roleLabel = await resolveProjectRoleLabel(supabase, projectId, role);
       await supabase.from("audit_logs").insert({
         project_id: projectId,
         user_id: user.id,
         entity_type: "project_invitation",
         entity_id: inviteData.id,
         action: "created",
-        description: `enviou convite para ${foundProfile.full_name} como ${PROJECT_ROLE_LABELS[role] || role}`,
+        description: `enviou convite para ${foundProfile.full_name} como ${roleLabel}`,
       });
     } catch (auditErr) {
       console.warn("Aviso ao registrar auditoria de convite:", auditErr);
@@ -843,7 +871,9 @@ export async function getUserProjectInvitationsAction() {
       return { success: false, data: [] };
     }
 
-    const { data, error } = await supabase
+    const readerClient = createAdminClient() || supabase;
+
+    const { data, error } = await readerClient
       .from("project_invitations")
       .select(`
         id,
@@ -862,7 +892,18 @@ export async function getUserProjectInvitationsAction() {
       return { success: false, data: [] };
     }
 
-    return { success: true, data: data || [] };
+    const enrichedInvites = await Promise.all(
+      (data || []).map(async (inv) => ({
+        ...inv,
+        role_label: await resolveProjectRoleLabel(
+          readerClient,
+          inv.project_id,
+          inv.role_in_project
+        ),
+      }))
+    );
+
+    return { success: true, data: enrichedInvites };
   } catch {
     return { success: false, data: [] };
   }
@@ -904,6 +945,8 @@ export async function respondProjectInvitationAction({ invitationId, accept }) {
     }
 
     if (accept) {
+      const adminClient = createAdminClient() || supabase;
+
       // 2. Inserir em project_members
       const { error: insertErr } = await supabase
         .from("project_members")
@@ -923,6 +966,23 @@ export async function respondProjectInvitationAction({ invitationId, accept }) {
         .update({ status: "accepted", updated_at: new Date().toISOString() })
         .eq("id", invitationId);
 
+      // Garantir o nome real do projeto (RLS pode ocultar projects antes do usuário ser membro)
+      let projectInfo = invite.projects;
+      if (!projectInfo?.name) {
+        const { data: fetchedProject } = await adminClient
+          .from("projects")
+          .select("id, name")
+          .eq("id", invite.project_id)
+          .maybeSingle();
+        if (fetchedProject) projectInfo = fetchedProject;
+      }
+      const projectName = projectInfo?.name || "Projeto";
+      const roleLabel = await resolveProjectRoleLabel(
+        adminClient,
+        invite.project_id,
+        invite.role_in_project
+      );
+
       // 4. Auditoria
       try {
         await supabase.from("audit_logs").insert({
@@ -931,7 +991,7 @@ export async function respondProjectInvitationAction({ invitationId, accept }) {
           entity_type: "project_member",
           entity_id: user.id,
           action: "created",
-          description: `aceitou o convite para ingressar no projeto "${invite.projects?.name}" como ${PROJECT_ROLE_LABELS[invite.role_in_project] || invite.role_in_project}`,
+          description: `aceitou o convite para ingressar no projeto "${projectName}" como ${roleLabel}`,
         });
       } catch {}
 
@@ -939,8 +999,8 @@ export async function respondProjectInvitationAction({ invitationId, accept }) {
       return {
         success: true,
         accepted: true,
-        project: invite.projects,
-        message: `Você agora faz parte do projeto "${invite.projects?.name}"!`,
+        project: projectInfo,
+        message: `Você agora faz parte do projeto "${projectName}"!`,
       };
     } else {
       // Recusar convite
@@ -1127,13 +1187,14 @@ export async function addProjectMemberAction({ projectId, email, userId, roleInP
 
     // Auditoria
     try {
+      const roleLabel = await resolveProjectRoleLabel(supabase, projectId, role);
       await supabase.from("audit_logs").insert({
         project_id: projectId,
         user_id: user.id,
         entity_type: "project_member",
         entity_id: data.id,
         action: "created",
-        description: `adicionou ${data.profiles?.full_name || email} como ${PROJECT_ROLE_LABELS[role] || role}`,
+        description: `adicionou ${data.profiles?.full_name || email} como ${roleLabel}`,
       });
     } catch (auditErr) {
       console.warn("Aviso ao registrar auditoria de membro:", auditErr);
@@ -1234,13 +1295,14 @@ export async function updateProjectMemberRoleAction({ memberId, roleInProject, p
 
     if (projectId) {
       try {
+        const roleLabel = await resolveProjectRoleLabel(supabase, projectId, roleInProject);
         await supabase.from("audit_logs").insert({
           project_id: projectId,
           user_id: user.id,
           entity_type: "project_member",
           entity_id: memberId,
           action: "updated",
-          description: `alterou a função de ${data.profiles?.full_name || "membro"} para ${PROJECT_ROLE_LABELS[roleInProject] || roleInProject}`,
+          description: `alterou a função de ${data.profiles?.full_name || "membro"} para ${roleLabel}`,
         });
       } catch (auditErr) {
         console.warn("Aviso de auditoria:", auditErr);
