@@ -164,9 +164,6 @@ export function ImportRequirementsModal({
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
                   Importar / Reutilizar Requisitos
                 </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                  RF.33 / RF.34
-                </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Clona requisitos da sua biblioteca ou de outros projetos para{" "}

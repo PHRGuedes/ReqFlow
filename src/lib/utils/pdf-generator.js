@@ -554,7 +554,7 @@ export async function generateProjectReportPDF({
         "Nao aprovado durante o refinamento tecnico de requisitos.";
 
       return [
-        nr.code || "REQ-00",
+        nr.code || "RF-00",
         nr.type || "RF",
         `${nr.title || "Sem titulo"}\n${nr.description || ""}`,
         PRIORITY_LABELS[nr.priority] || nr.priority || "Media",

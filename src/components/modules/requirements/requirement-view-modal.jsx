@@ -466,7 +466,7 @@ export function RequirementViewModal({
                     }`}
                   >
                     <GitBranch className="w-3.5 h-3.5 shrink-0" />
-                    <span>Impacto ({dependencies.length})</span>
+                    <span>Impacto ({dependencies.length + impactedStories.length})</span>
                   </button>
                 </div>
 

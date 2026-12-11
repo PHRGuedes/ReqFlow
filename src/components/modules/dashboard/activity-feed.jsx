@@ -11,31 +11,31 @@ export function ActivityFeed({ activities }) {
     {
       id: "1",
       user_name: "Ana Ribeiro",
-      text: "aprovou o requisito REQ-004",
+      text: "aprovou o requisito RF-04",
       time: "há 12 minutos",
     },
     {
       id: "2",
       user_name: "Carlos Mendes",
-      text: "criou o requisito REQ-012",
+      text: "criou o requisito RF-12",
       time: "há 1 hora",
     },
     {
       id: "3",
       user_name: "Diego Almeida",
-      text: "atualizou o status de REQ-011 para Em Desenvolvimento",
+      text: "atualizou o status de RF-11 para Em Desenvolvimento",
       time: "há 3 horas",
     },
     {
       id: "4",
       user_name: "Beatriz Souza",
-      text: "comentou no requisito REQ-006",
+      text: "comentou no requisito RF-06",
       time: "ontem, 17:42",
     },
     {
       id: "5",
       user_name: "Ana Ribeiro",
-      text: "vinculou REQ-009 à user story US-07",
+      text: "vinculou RF-09 à user story US-07",
       time: "ontem, 09:15",
     },
   ];

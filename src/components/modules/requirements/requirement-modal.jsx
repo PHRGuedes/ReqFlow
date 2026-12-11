@@ -60,6 +60,36 @@ const DEPENDENCY_TYPE_COLORS = {
     "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/60",
 };
 
+/**
+ * Gera o próximo código sequencial padronizado (ex: RF-01, RNF-01, RF-G01, RNF-G01)
+ * com base nos requisitos já cadastrados no contexto.
+ */
+function getNextRequirementCode(type, scope, existingRequirements = []) {
+  const isRnf = type === REQUIREMENT_TYPES.RNF;
+  const prefix =
+    scope === "global"
+      ? isRnf
+        ? "RNF-G"
+        : "RF-G"
+      : isRnf
+      ? "RNF-"
+      : "RF-";
+
+  let maxNum = 0;
+  for (const item of existingRequirements || []) {
+    const rawCode = (item?.code || "").trim().toUpperCase();
+    if (!rawCode.startsWith(prefix)) continue;
+    const suffix = rawCode.slice(prefix.length);
+    const match = suffix.match(/^(\d+)$/);
+    if (match) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (parsed > maxNum) maxNum = parsed;
+    }
+  }
+
+  return `${prefix}${String(maxNum + 1).padStart(2, "0")}`;
+}
+
 export function RequirementModal({
   isOpen,
   onClose,
@@ -79,7 +109,7 @@ export function RequirementModal({
   const profileName = profile?.full_name;
 
   const [formData, setFormData] = useState({
-    code: "REQ-001",
+    code: "RF-01",
     title: "",
     type: REQUIREMENT_TYPES.RF,
     description: "",
@@ -118,6 +148,7 @@ export function RequirementModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [mounted, setMounted] = useState(false);
+  const [hasManuallyEditedCode, setHasManuallyEditedCode] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -130,10 +161,11 @@ export function RequirementModal({
     setRestoredNotice("");
     setRightTab("versions");
     setDepError("");
+    setHasManuallyEditedCode(false);
 
     if (requirement) {
       setFormData({
-        code: requirement.code || "REQ-001",
+        code: requirement.code || "RF-01",
         title: requirement.title || "",
         type: requirement.type || REQUIREMENT_TYPES.RF,
         description: requirement.description || "",
@@ -225,12 +257,12 @@ export function RequirementModal({
         });
       }
     } else {
-      // Novo requisito
-      const defaultPrefix = scope === "global" ? "RF-G" : "REQ-";
+      // Novo requisito — prefixo padronizado sequencial (RF-01 / RNF-01)
+      const initialType = REQUIREMENT_TYPES.RF;
       setFormData({
-        code: `${defaultPrefix}${Math.floor(100 + Math.random() * 900)}`,
+        code: getNextRequirementCode(initialType, scope, existingRequirements),
         title: "",
-        type: REQUIREMENT_TYPES.RF,
+        type: initialType,
         description: "",
         justification: "",
         priority: PRIORITIES.MEDIUM,
@@ -570,7 +602,7 @@ export function RequirementModal({
                   <div className="flex items-center justify-between">
                     <span className="font-bold flex items-center gap-1.5">
                       <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                      Análise de Impacto (RF.21): Artefatos Afetados por Alterações
+                      Análise de Impacto: Artefatos Afetados por Alterações
                     </span>
                     <button
                       type="button"
@@ -605,7 +637,7 @@ export function RequirementModal({
               <div className="p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 text-blue-800 dark:text-blue-300 text-xs space-y-1">
                 <div className="font-bold flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>Possível Duplicidade Detectada (RF.43 — Requisitos Semelhantes):</span>
+                  <span>Possível Duplicidade Detectada — Requisitos Semelhantes:</span>
                 </div>
                 <div className="space-y-1 pl-5">
                   {similarRequirements.map((sim) => (
@@ -631,10 +663,19 @@ export function RequirementModal({
                   type="text"
                   required
                   value={formData.code}
-                  onChange={(e) =>
-                    setFormData({ ...formData, code: e.target.value.toUpperCase() })
+                  onChange={(e) => {
+                    setHasManuallyEditedCode(true);
+                    setFormData({ ...formData, code: e.target.value.toUpperCase() });
+                  }}
+                  placeholder={
+                    scope === "global"
+                      ? formData.type === REQUIREMENT_TYPES.RNF
+                        ? "Ex: RNF-G01"
+                        : "Ex: RF-G01"
+                      : formData.type === REQUIREMENT_TYPES.RNF
+                      ? "Ex: RNF-01"
+                      : "Ex: RF-01"
                   }
-                  placeholder={scope === "global" ? "Ex: RF-G01" : "Ex: REQ-001"}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -644,7 +685,17 @@ export function RequirementModal({
                 </label>
                 <select
                   value={formData.type}
-                  onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setFormData((prev) => ({
+                      ...prev,
+                      type: nextType,
+                      code:
+                        !isEditing && !hasManuallyEditedCode
+                          ? getNextRequirementCode(nextType, scope, existingRequirements)
+                          : prev.code,
+                    }));
+                  }}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
                   <option value={REQUIREMENT_TYPES.RF}>RF — Requisito Funcional</option>
@@ -896,7 +947,7 @@ export function RequirementModal({
                 }`}
               >
                 <GitBranch className="w-3.5 h-3.5 shrink-0" />
-                <span>Impacto ({dependencies.length})</span>
+                <span>Impacto ({dependencies.length + impactedStories.length})</span>
               </button>
             </div>
 
@@ -1054,7 +1105,7 @@ export function RequirementModal({
                     <div className="mb-3 space-y-2 shrink-0 bg-white dark:bg-[#0f172a] p-3 rounded-xl border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                          Novo Registro (RF.24)
+                          Novo Registro
                         </span>
                         <select
                           value={newCommentType}
@@ -1164,7 +1215,7 @@ export function RequirementModal({
                     {/* Adicionar Nova Dependência (RF.20) */}
                     <div className="bg-white dark:bg-[#0f172a] p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
                       <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block">
-                        Vincular Dependência entre Requisitos (RF.20)
+                        Vincular Dependência entre Requisitos
                       </span>
 
                       {depError && (
